@@ -1,10 +1,12 @@
 server/node_modules/
 server/attendance.db
 server/*.db
+server/*.db-wal
+server/*.db-shm
+server/backups/
 server/.env
 .env
 workflows-demo/
 .DS_Store
 *.log
 node_modules/
-

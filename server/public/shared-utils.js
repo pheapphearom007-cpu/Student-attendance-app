@@ -1,20 +1,12 @@
 // ============================================================
-//  SHARED DATA STORE & UTILITIES (CONNECTED TO BACKEND REST API)
+//  SHARED DATA STORE & SECURITY UTILITIES (HTTPONLY SESSION + API)
 // ============================================================
-const API_URL = (function() {
-  if (typeof window !== 'undefined' && window.location) {
-    const host = window.location.hostname;
-    const port = window.location.port;
-    if (host.includes('onrender.com') || port === '5000') {
-      return window.location.origin + '/api';
-    }
+const API_URL = (function () {
+  if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
+    return window.location.origin + '/api';
   }
-  return 'https://student-attendance-app-lkjj.onrender.com/api';
+  return '/api';
 })();
-
-if (typeof window !== 'undefined') {
-  window.pages = window.pages || {};
-}
 
 function getLocalDateString() {
   const d = new Date();
@@ -34,115 +26,62 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-function setToken(token) {
-  if (!token) return;
-  localStorage.setItem('atk_token', token);
-  document.cookie = `atk_token=${encodeURIComponent(token)}; path=/; max-age=${7 * 24 * 3600}; SameSite=Lax`;
-}
-
-function getToken() {
-  const localToken = localStorage.getItem('atk_token');
-  if (localToken) return localToken;
-  const match = document.cookie.match(/(?:^|; )atk_token=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : null;
-}
-
-function removeToken() {
-  localStorage.removeItem('atk_token');
-  document.cookie = 'atk_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+function sanitizeCsvCell(value) {
+  let str = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(str) || /^[=+\-@\t\r]/.test(str.trimStart())) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
 }
 
 const DB = {
-  get(key) { try { return JSON.parse(localStorage.getItem('atk_'+key)) || []; } catch{ return []; } },
-  set(key, val) { 
-    localStorage.setItem('atk_'+key, JSON.stringify(val));
+  get(key) {
+    try {
+      return JSON.parse(localStorage.getItem('atk_' + key)) || [];
+    } catch {
+      return [];
+    }
   },
-  getObj(key, def={}) { try { return JSON.parse(localStorage.getItem('atk_'+key)) || def; } catch{ return def; } },
-  setObj(key, val) { localStorage.setItem('atk_'+key, JSON.stringify(val)); }
+  set(key, val) {
+    localStorage.setItem('atk_' + key, JSON.stringify(val));
+  },
+  getObj(key, def = {}) {
+    try {
+      return JSON.parse(localStorage.getItem('atk_' + key)) || def;
+    } catch {
+      return def;
+    }
+  },
+  setObj(key, val) {
+    localStorage.setItem('atk_' + key, JSON.stringify(val));
+  }
 };
 
 let currentUser = null;
-let lastDataHash = '';
+let lastDataEtag = '';
 let syncIntervalId = null;
+let activeRenderCallback = null;
 
-function triggerActivePageRender() {
-  try {
-    if (typeof renderDashboard === 'function') renderDashboard();
-    if (typeof renderStudents === 'function') renderStudents();
-    if (typeof renderTeachers === 'function') renderTeachers();
-    if (typeof renderClasses === 'function') renderClasses();
-    if (typeof renderReports === 'function') renderReports();
-    if (typeof renderTeacherAttendance === 'function') renderTeacherAttendance();
-    if (typeof renderTeacherHistory === 'function') renderTeacherHistory();
-    if (typeof renderTeacherReports === 'function') renderTeacherReports();
-    if (typeof renderTeacherDashboard === 'function') renderTeacherDashboard();
-    if (typeof renderStudentDashboard === 'function') renderStudentDashboard();
-    if (typeof renderStudentAttendance === 'function') renderStudentAttendance();
-    if (typeof renderStudentStats === 'function') renderStudentStats();
-  } catch (e) {
-    console.warn('Realtime render notice:', e);
+function clearClientSession() {
+  if (syncIntervalId) {
+    clearInterval(syncIntervalId);
+    syncIntervalId = null;
   }
-}
-
-async function syncWithBackend(triggerRender = false) {
-  const token = getToken();
-  if (!token) return;
-  try {
-    const res = await fetch(`${API_URL}/db/all`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-    if (res.status === 401) {
-      removeToken();
-      localStorage.removeItem('atk_currentUser');
-      return;
-    }
-    if (res.ok) {
-      const text = await res.text();
-      if (text !== lastDataHash) {
-        const isInitial = !lastDataHash;
-        lastDataHash = text;
-        const data = JSON.parse(text);
-        if (data.classes) localStorage.setItem('atk_classes', JSON.stringify(data.classes));
-        if (data.teachers) localStorage.setItem('atk_teachers', JSON.stringify(data.teachers));
-        if (data.students) localStorage.setItem('atk_students', JSON.stringify(data.students));
-        if (data.attendance) localStorage.setItem('atk_attendance', JSON.stringify(data.attendance));
-        if (data.admin) localStorage.setItem('atk_admin', JSON.stringify(data.admin));
-        localStorage.setItem('atk_initialized', '1');
-        if (triggerRender && !isInitial) {
-          triggerActivePageRender();
-        }
-      }
-    }
-  } catch (err) {
-    // Offline or server unreachable fallback
-  }
-}
-
-function startRealtimeSync() {
-  if (syncIntervalId) clearInterval(syncIntervalId);
-  const token = getToken();
-  if (!token) return;
-  syncIntervalId = setInterval(() => {
-    const currentPage = window.location.pathname.split('/').pop() || '';
-    const isPublicPage = currentPage === 'attendance_system.html' || currentPage === 'index.html' || currentPage === '';
-    if (!isPublicPage) {
-      syncWithBackend(true);
-    }
-  }, 4000);
-}
-
-function initData() {
-  const currentPage = window.location.pathname.split('/').pop() || '';
-  const isPublicPage = currentPage === 'attendance_system.html' || currentPage === 'index.html' || currentPage === '';
-  const token = getToken();
-  if (token && !isPublicPage) {
-    syncWithBackend();
-    startRealtimeSync();
-  }
+  lastDataEtag = '';
+  currentUser = null;
+  ['atk_token', 'atk_currentUser', 'atk_classes', 'atk_teachers', 'atk_students', 'atk_attendance', 'atk_admin', 'atk_initialized'].forEach(
+    (k) => localStorage.removeItem(k)
+  );
+  document.cookie = 'atk_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 function getCurrentUser() {
-  currentUser = JSON.parse(localStorage.getItem('atk_currentUser')) || null;
+  if (currentUser) return currentUser;
+  try {
+    currentUser = JSON.parse(localStorage.getItem('atk_currentUser')) || null;
+  } catch {
+    currentUser = null;
+  }
   return currentUser;
 }
 
@@ -151,101 +90,178 @@ function setCurrentUser(user) {
   localStorage.setItem('atk_currentUser', JSON.stringify(user));
 }
 
-function logout() {
-  if (syncIntervalId) clearInterval(syncIntervalId);
-  removeToken();
-  localStorage.removeItem('atk_currentUser');
-  window.location.href = 'attendance_system.html';
+async function apiFetch(endpoint, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers,
+    credentials: 'same-origin'
+  });
 }
 
-async function verifyBackendToken() {
-  const token = getToken();
-  if (!token) return false;
+function triggerActivePageRender() {
   try {
-    const res = await fetch(`${API_URL}/auth/me`, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
+    if (typeof activeRenderCallback === 'function') {
+      activeRenderCallback(getCurrentUser());
+      return;
+    }
+    if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof renderStudents === 'function') renderStudents();
+    if (typeof renderTeachers === 'function') renderTeachers();
+    if (typeof renderClasses === 'function') renderClasses();
+    if (typeof renderReports === 'function') renderReports();
+  } catch (e) {
+    console.warn('Realtime render notice:', e);
+  }
+}
+
+async function syncWithBackend(triggerRender = false) {
+  try {
+    const headers = {};
+    if (lastDataEtag) {
+      headers['If-None-Match'] = lastDataEtag;
+    }
+    const res = await apiFetch('/db/all', { headers });
+    if (res.status === 304) return true;
     if (res.status === 401) {
-      removeToken();
-      localStorage.removeItem('atk_currentUser');
-      const currentPage = window.location.pathname.split('/').pop() || '';
-      if (currentPage && currentPage !== 'attendance_system.html' && currentPage !== 'index.html') {
-        window.location.href = 'attendance_system.html';
-      }
+      clearClientSession();
+      window.location.href = 'attendance_system.html';
       return false;
     }
     if (res.ok) {
+      const etag = res.headers.get('ETag') || '';
       const data = await res.json();
-      if (data.success && data.user) {
-        setCurrentUser(data.user);
-        initLayout();
-        return true;
+      const changed = etag !== lastDataEtag || !lastDataEtag;
+      lastDataEtag = etag || '1';
+      DB.set('classes', data.classes || []);
+      DB.set('teachers', data.teachers || []);
+      DB.set('students', data.students || []);
+      DB.set('attendance', data.attendance || []);
+      localStorage.setItem('atk_initialized', '1');
+      if (triggerRender && changed) {
+        triggerActivePageRender();
       }
+      return true;
     }
-  } catch (e) {
-    // Token verification catch fallback
+  } catch (err) {
+    // Network error handled by caller
   }
-  return true;
+  return false;
 }
 
-function checkAuth() {
-  const user = getCurrentUser();
-  const token = getToken();
-
-  if (!user && !token) {
-    const currentPage = window.location.pathname.split('/').pop() || '';
-    if (currentPage && currentPage !== 'attendance_system.html' && currentPage !== 'index.html') {
-      window.location.href = 'attendance_system.html';
+function startRealtimeSync() {
+  if (syncIntervalId) clearInterval(syncIntervalId);
+  syncIntervalId = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      syncWithBackend(true);
     }
-    return false;
+  }, 15000);
+}
+
+async function logout() {
+  try {
+    await apiFetch('/logout', { method: 'POST' });
+  } catch (e) {
+    // Proceed with local cleanup even if network fails
+  }
+  clearClientSession();
+  window.location.href = 'attendance_system.html';
+}
+
+async function checkAuth(requiredRole) {
+  try {
+    const res = await apiFetch('/auth/me');
+    if (!res.ok) {
+      clearClientSession();
+      window.location.href = 'attendance_system.html';
+      return null;
+    }
+    const data = await res.json();
+    if (!data.success || !data.user) {
+      clearClientSession();
+      window.location.href = 'attendance_system.html';
+      return null;
+    }
+    if (requiredRole && data.user.role !== requiredRole) {
+      clearClientSession();
+      window.location.href = 'attendance_system.html';
+      return null;
+    }
+    setCurrentUser(data.user);
+    return data.user;
+  } catch (e) {
+    clearClientSession();
+    window.location.href = 'attendance_system.html';
+    return null;
+  }
+}
+
+async function initProtectedPage(requiredRole, renderCallback) {
+  const layout = document.getElementById('app-layout');
+  if (layout) layout.classList.add('hidden');
+
+  const user = await checkAuth(requiredRole);
+  if (!user) return null;
+
+  activeRenderCallback = typeof renderCallback === 'function' ? renderCallback : null;
+  initLayout();
+  if (layout) layout.classList.remove('hidden');
+
+  if (user.must_change_password) {
+    openChangePasswordModal(true);
+    return user;
   }
 
-  // Asynchronously verify token with server
-  verifyBackendToken();
-  return true;
+  await syncWithBackend(false);
+  if (activeRenderCallback) {
+    activeRenderCallback(user);
+  }
+  startRealtimeSync();
+  return user;
 }
 
 function initLayout() {
   const user = getCurrentUser();
   if (!user) return;
 
-  // Update user display
   const avatar = document.getElementById('user-avatar');
   if (avatar) {
     avatar.innerHTML = '<img src="Picture1.png" alt="User Avatar">';
     avatar.className = 'avatar';
-    if (user.role==='teacher') avatar.classList.add('green');
-    if (user.role==='student') avatar.classList.add('amber');
+    if (user.role === 'teacher') avatar.classList.add('green');
+    if (user.role === 'student') avatar.classList.add('amber');
   }
-  
+
   const nameEl = document.getElementById('user-name-display');
-  if (nameEl) nameEl.textContent = user.name;
+  if (nameEl) nameEl.textContent = user.name || '';
 
   const emailEl = document.getElementById('user-email-display');
-  if (emailEl) emailEl.textContent = user.email;
+  if (emailEl) emailEl.textContent = user.email || '';
 
   const badgeEl = document.getElementById('role-badge');
   if (badgeEl && user.role) badgeEl.textContent = user.role.charAt(0).toUpperCase() + user.role.slice(1);
 
-  // Setup navigation
   const navs = {
     admin: [
-      {icon:'ti-layout-dashboard', label:'Dashboard', page:'admin-dashboard.html'},
-      {icon:'ti-users', label:'Students', page:'admin-students.html'},
-      {icon:'ti-chalkboard', label:'Teachers', page:'admin-teachers.html'},
-      {icon:'ti-school', label:'Classes', page:'admin-classes.html'},
-      {icon:'ti-report-analytics', label:'Attendance Reports', page:'admin-reports.html'},
+      { icon: 'ti-layout-dashboard', label: 'Dashboard', page: 'admin-dashboard.html' },
+      { icon: 'ti-users', label: 'Students', page: 'admin-students.html' },
+      { icon: 'ti-chalkboard', label: 'Teachers', page: 'admin-teachers.html' },
+      { icon: 'ti-school', label: 'Classes', page: 'admin-classes.html' },
+      { icon: 'ti-report-analytics', label: 'Attendance Reports', page: 'admin-reports.html' }
     ],
     teacher: [
-      {icon:'ti-layout-dashboard', label:'Dashboard', page:'teacher-dashboard.html'},
-      {icon:'ti-calendar-plus', label:'Take Attendance', page:'teacher-attendance.html'},
-      {icon:'ti-history', label:'Attendance History', page:'teacher-history.html'},
-      {icon:'ti-chart-bar', label:'Reports', page:'teacher-reports.html'},
+      { icon: 'ti-layout-dashboard', label: 'Dashboard', page: 'teacher-dashboard.html' },
+      { icon: 'ti-calendar-plus', label: 'Take Attendance', page: 'teacher-attendance.html' },
+      { icon: 'ti-history', label: 'Attendance History', page: 'teacher-history.html' },
+      { icon: 'ti-chart-bar', label: 'Reports', page: 'teacher-reports.html' }
     ],
     student: [
-      {icon:'ti-layout-dashboard', label:'Dashboard', page:'student-dashboard.html'},
-      {icon:'ti-calendar-stats', label:'My Attendance', page:'student-attendance.html'},
-      {icon:'ti-chart-pie', label:'Statistics', page:'student-stats.html'},
+      { icon: 'ti-layout-dashboard', label: 'Dashboard', page: 'student-dashboard.html' },
+      { icon: 'ti-calendar-stats', label: 'My Attendance', page: 'student-attendance.html' },
+      { icon: 'ti-chart-pie', label: 'Statistics', page: 'student-stats.html' }
     ]
   };
 
@@ -254,42 +270,153 @@ function initLayout() {
     nav.innerHTML = '';
     const items = navs[user.role] || [];
     const currentPage = window.location.pathname.split('/').pop();
-    
+
     items.forEach((item) => {
       const btn = document.createElement('button');
       btn.className = 'nav-item' + (item.page === currentPage ? ' active' : '');
-      btn.innerHTML = `<i class="ti ${item.icon}"></i><span>${escapeHtml(item.label)}</span>`;
-      btn.onclick = () => { window.location.href = item.page; };
+      btn.innerHTML = `<i class="ti ${escapeHtml(item.icon)}"></i><span>${escapeHtml(item.label)}</span>`;
+      btn.onclick = () => {
+        window.location.href = item.page;
+      };
       nav.appendChild(btn);
     });
   }
+
+  const footer = document.querySelector('.sidebar-footer');
+  if (footer && !document.getElementById('change-pwd-nav-btn')) {
+    const pwdBtn = document.createElement('button');
+    pwdBtn.id = 'change-pwd-nav-btn';
+    pwdBtn.className = 'nav-item';
+    pwdBtn.innerHTML = '<i class="ti ti-lock"></i><span>Change Password</span>';
+    pwdBtn.onclick = () => openChangePasswordModal(false);
+    footer.insertBefore(pwdBtn, footer.firstChild);
+  }
 }
 
-// Shared function for attendance tables
+function openChangePasswordModal(forced = false) {
+  const titleEl = document.getElementById('modal-title');
+  const bodyEl = document.getElementById('modal-body');
+  if (!titleEl || !bodyEl) return;
+
+  titleEl.textContent = forced ? 'Password Update Required' : 'Change Password';
+  bodyEl.innerHTML = `
+    <div id="cp-alert" class="hidden alert"></div>
+    ${forced ? '<p style="font-size:13px;color:var(--gray-600);margin-bottom:12px">Your account requires a new personal password before continuing.</p>' : ''}
+    <div class="form-group"><label>Current Password</label><input id="cp-current" type="password" placeholder="Current password" autocomplete="current-password"></div>
+    <div class="form-group"><label>New Password</label><input id="cp-new" type="password" placeholder="Min 8 chars (upper, lower, number)" autocomplete="new-password"></div>
+    <div class="form-group"><label>Confirm New Password</label><input id="cp-confirm" type="password" placeholder="Confirm new password" autocomplete="new-password"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-primary" onclick="submitChangePassword(${Boolean(forced)})"><i class="ti ti-check"></i> Update Password</button>
+      ${forced ? '<button class="btn btn-secondary" onclick="logout()">Sign out</button>' : '<button class="btn btn-secondary" onclick="closeModal()">Cancel</button>'}
+    </div>
+  `;
+  const overlay = document.getElementById('modal-overlay');
+  if (overlay) {
+    overlay.dataset.forced = forced ? '1' : '0';
+    overlay.classList.remove('hidden');
+  }
+}
+
+async function submitChangePassword(forced = false) {
+  const currentPassword = document.getElementById('cp-current').value;
+  const newPassword = document.getElementById('cp-new').value;
+  const confirmPassword = document.getElementById('cp-confirm').value;
+  const alertEl = document.getElementById('cp-alert');
+
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    alertEl.className = 'alert alert-danger';
+    alertEl.textContent = 'All password fields are required.';
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    alertEl.className = 'alert alert-danger';
+    alertEl.textContent = 'New passwords do not match.';
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      alertEl.className = 'alert alert-danger';
+      alertEl.textContent = data.message || 'Failed to change password.';
+      return;
+    }
+
+    const user = getCurrentUser();
+    if (user) {
+      setCurrentUser({ ...user, must_change_password: false });
+    }
+    const overlay = document.getElementById('modal-overlay');
+    if (overlay) overlay.dataset.forced = '0';
+    closeModal();
+    if (forced) {
+      await syncWithBackend(false);
+      if (typeof activeRenderCallback === 'function') {
+        activeRenderCallback(getCurrentUser());
+      }
+      startRealtimeSync();
+    }
+  } catch (err) {
+    alertEl.className = 'alert alert-danger';
+    alertEl.textContent = 'Server error while changing password.';
+  }
+}
+
 function recentAttTable(att) {
   const students = DB.get('students');
   const classes = DB.get('classes');
-  if (!att.length) return `<div class="empty-state"><i class="ti ti-calendar-off"></i><p>No attendance records recorded yet. Waiting for teacher submissions.</p></div>`;
+  if (!att.length) {
+    return '<div class="empty-state"><i class="ti ti-calendar-off"></i><p>No attendance records recorded yet. Waiting for teacher submissions.</p></div>';
+  }
   return `<table><thead><tr><th>Student</th><th>Class</th><th>Date</th><th>Status</th><th>Remark</th></tr></thead><tbody>
-    ${att.map(a=>{
-      const s = students.find(x=>x.id===a.student_id)||{name:'Unknown'};
-      const c = classes.find(x=>x.id===a.class_id)||{name:'Unknown'};
-      return `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(a.date)}</td><td><span class="badge badge-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span></td><td style="color:var(--gray-600);font-size:13px">${escapeHtml(a.remark||'—')}</td></tr>`;
-    }).join('')}
+    ${att
+      .map((a) => {
+        const s = students.find((x) => x.id === a.student_id) || { name: 'Unknown' };
+        const c = classes.find((x) => x.id === a.class_id) || { name: 'Unknown' };
+        return `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(a.date)}</td><td><span class="badge badge-${escapeHtml(a.status)}">${escapeHtml(a.status)}</span></td><td style="color:var(--gray-600);font-size:13px">${escapeHtml(a.remark || '—')}</td></tr>`;
+      })
+      .join('')}
   </tbody></table>`;
 }
 
-function showModal() { document.getElementById('modal-overlay').classList.remove('hidden'); }
-function closeModal(e) {
-  if (e && e.target !== document.getElementById('modal-overlay')) return;
-  document.getElementById('modal-overlay').classList.add('hidden');
+function showModal() {
+  document.getElementById('modal-overlay').classList.remove('hidden');
 }
 
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
-  initData();
-  const user = getCurrentUser();
-  if (user) {
-    initLayout();
+function closeModal(e) {
+  const overlay = document.getElementById('modal-overlay');
+  if (overlay && overlay.dataset.forced === '1') return;
+  if (e && e.target !== overlay) return;
+  if (overlay) overlay.classList.add('hidden');
+}
+
+async function downloadAuthenticatedFile(endpoint, fallbackFilename) {
+  try {
+    const res = await apiFetch(endpoint);
+    if (res.status === 401) {
+      clearClientSession();
+      window.location.href = 'attendance_system.html';
+      return;
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.message || err.error || `Export failed (HTTP ${res.status})`);
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fallbackFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    alert('Failed to download export file.');
   }
-});
+}

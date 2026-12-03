@@ -10,7 +10,7 @@
 </head>
 <body>
 
-<div id="app-layout" class="app-layout">
+<div id="app-layout" class="app-layout hidden">
   <div class="sidebar">
     <div class="sidebar-logo">
       <h2><i class="ti ti-calendar-check"></i> <span>AttendTrack</span></h2>
@@ -20,7 +20,7 @@
       <div class="avatar" id="user-avatar">T</div>
       <div>
         <div class="sidebar-user-name" id="user-name-display">Teacher</div>
-        <div class="sidebar-user-email" id="user-email-display">teacher@school.com</div>
+        <div class="sidebar-user-email" id="user-email-display"></div>
       </div>
     </div>
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -55,26 +55,32 @@
 
 <script src="shared-utils.js"></script>
 <script>
-if (!checkAuth()) throw new Error('Unauthorized');
-
-const user = getCurrentUser();
-const classes = DB.get('classes').filter(c=>c.teacher_id===user.id);
-
-// Load class options
-const classSelect = document.getElementById('h-class');
-classSelect.innerHTML = '<option value="">All Classes</option>' + classes.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
-
-let att = DB.get('attendance').filter(a=>classes.some(c=>c.id===a.class_id));
-document.getElementById('history-table').innerHTML = recentAttTable(att.slice().reverse().slice(0,20));
+function renderTeacherHistory() {
+  const user = getCurrentUser();
+  if (!user) return;
+  const classes = DB.get('classes').filter((c) => c.teacher_id === user.id);
+  const classSelect = document.getElementById('h-class');
+  const prevVal = classSelect.value;
+  classSelect.innerHTML =
+    '<option value="">All Classes</option>' +
+    classes.map((c) => `<option value="${Number(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+  classSelect.value = prevVal;
+  filterHistory();
+}
 
 function filterHistory() {
-  const classId = parseInt(document.getElementById('h-class').value)||0;
+  const user = getCurrentUser();
+  if (!user) return;
+  const classes = DB.get('classes').filter((c) => c.teacher_id === user.id);
+  const classId = parseInt(document.getElementById('h-class').value, 10) || 0;
   const date = document.getElementById('h-date').value;
-  let filtered = DB.get('attendance').filter(a=>classes.some(c=>c.id===a.class_id));
-  if (classId) filtered = filtered.filter(a=>a.class_id===classId);
-  if (date) filtered = filtered.filter(a=>a.date===date);
-  document.getElementById('history-table').innerHTML = recentAttTable(filtered.slice().reverse());
+  let filtered = DB.get('attendance').filter((a) => classes.some((c) => c.id === a.class_id));
+  if (classId) filtered = filtered.filter((a) => a.class_id === classId);
+  if (date) filtered = filtered.filter((a) => a.date === date);
+  document.getElementById('history-table').innerHTML = recentAttTable(filtered.slice().reverse().slice(0, 100));
 }
+
+initProtectedPage('teacher', renderTeacherHistory);
 </script>
 </body>
 </html>

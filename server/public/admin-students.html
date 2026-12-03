@@ -10,9 +10,7 @@
 </head>
 <body>
 
-<!-- ===== APP LAYOUT ===== -->
-<div id="app-layout" class="app-layout">
-  <!-- Sidebar -->
+<div id="app-layout" class="app-layout hidden">
   <div class="sidebar">
     <div class="sidebar-logo">
       <h2><i class="ti ti-calendar-check"></i> <span>AttendTrack</span></h2>
@@ -22,7 +20,7 @@
       <div class="avatar" id="user-avatar">A</div>
       <div>
         <div class="sidebar-user-name" id="user-name-display">Admin</div>
-        <div class="sidebar-user-email" id="user-email-display">phirom007kh@gmail.com</div>
+        <div class="sidebar-user-email" id="user-email-display"></div>
       </div>
     </div>
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -31,12 +29,12 @@
     </div>
   </div>
 
-  <!-- Main -->
   <div class="main-content" id="main-content">
     <div class="page-header"><h1>Manage Students</h1><p>Add, edit, or remove students from the system.</p></div>
     <div class="search-bar">
       <input type="text" placeholder="Search students..." id="student-search" oninput="renderStudents(this.value)">
       <button class="btn btn-primary" onclick="openStudentModal()"><i class="ti ti-user-plus"></i> Add Student</button>
+      <button class="btn btn-success" onclick="exportStudentsCSV()"><i class="ti ti-file-export"></i> Export CSV</button>
     </div>
     <div class="card">
       <table>
@@ -47,7 +45,6 @@
   </div>
 </div>
 
-<!-- ===== MODAL ===== -->
 <div class="modal-overlay hidden" id="modal-overlay" onclick="closeModal(event)">
   <div class="modal" id="modal-box">
     <div class="modal-header">
@@ -61,29 +58,34 @@
 <script src="shared-utils.js"></script>
 <script src="admin-students.js"></script>
 <script>
-if (!checkAuth()) throw new Error('Unauthorized');
-
-function renderStudents(search='') {
+function renderStudents(search = '') {
   let students = DB.get('students');
-  if (search) students = students.filter(s=>s.name.toLowerCase().includes(search.toLowerCase())||s.email.toLowerCase().includes(search));
+  if (search) {
+    const q = search.toLowerCase();
+    students = students.filter((s) => s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q));
+  }
   const classes = DB.get('classes');
-  
-  document.getElementById('students-table').innerHTML = students.map(s=>{
-    const cl = classes.find(c=>c.id===s.class_id)||{name:'—'};
-    return `<tr>
-      <td><strong style="font-weight:500">${escapeHtml(s.name)}</strong></td>
-      <td style="color:var(--gray-600)">${escapeHtml(s.email)}</td>
-      <td><span class="badge badge-excused">${escapeHtml(cl.name)}</span></td>
-      <td style="color:var(--gray-600)">${escapeHtml(s.phone||'—')}</td>
-      <td>
-        <button class="btn btn-secondary btn-sm" onclick="openStudentModal(${s.id})"><i class="ti ti-edit"></i> Edit</button>
-        <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteStudent(${s.id})"><i class="ti ti-trash"></i></button>
-      </td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="5"><div class="empty-state"><i class="ti ti-users-off"></i><p>No students found.</p></div></td></tr>';
+
+  document.getElementById('students-table').innerHTML =
+    students
+      .map((s) => {
+        const cl = classes.find((c) => c.id === s.class_id) || { name: '—' };
+        return `<tr>
+          <td><strong style="font-weight:500">${escapeHtml(s.name)}</strong></td>
+          <td style="color:var(--gray-600)">${escapeHtml(s.email)}</td>
+          <td><span class="badge badge-excused">${escapeHtml(cl.name)}</span></td>
+          <td style="color:var(--gray-600)">${escapeHtml(s.phone || '—')}</td>
+          <td>
+            <button class="btn btn-secondary btn-sm" onclick="openStudentModal(${Number(s.id)})"><i class="ti ti-edit"></i> Edit</button>
+            <button class="btn btn-secondary btn-sm" style="margin-left:4px" onclick="issueStudentResetToken(${Number(s.id)})" title="Generate reset token"><i class="ti ti-key"></i></button>
+            <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteStudent(${Number(s.id)})"><i class="ti ti-trash"></i></button>
+          </td>
+        </tr>`;
+      })
+      .join('') || '<tr><td colspan="5"><div class="empty-state"><i class="ti ti-users-off"></i><p>No students found.</p></div></td></tr>';
 }
 
-renderStudents();
+initProtectedPage('admin', () => renderStudents(document.getElementById('student-search')?.value || ''));
 </script>
 </body>
 </html>

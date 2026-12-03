@@ -39,7 +39,7 @@ body { font-family: 'Inter', system-ui, sans-serif; background: var(--gray-50); 
 .btn-secondary:hover { background: var(--gray-50); }
 .btn-success { background: var(--success-light); color: var(--success); border: 1px solid #C0DD97; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
-.card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
+.card { background: white; border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; overflow-x: auto; }
 .badge {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 8px; border-radius: 20px; font-size: 12px; font-weight: 500;
@@ -92,7 +92,7 @@ tr:hover td { background: #fafafa; }
 .alert { padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 14px; }
 .alert-success { background: var(--success-light); color: var(--success); border: 1px solid #C0DD97; }
 .alert-danger { background: var(--danger-light); color: var(--danger); border: 1px solid #F09595; }
-.search-bar { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+.search-bar { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; flex-wrap: wrap; }
 .search-bar input { max-width: 280px; }
 .tabs { display: flex; gap: 2px; background: var(--gray-50); border-radius: var(--radius-sm); padding: 3px; margin-bottom: 20px; }
 .tab { padding: 7px 16px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 500; cursor: pointer; color: var(--gray-600); border: none; background: none; transition: all .15s; }
@@ -188,10 +188,14 @@ tr:hover td { background: #fafafa; }
 .progress-amber { background: #EF9F27; }
 .progress-red { background: #E24B4A; }
 
+.dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
 /* Responsive */
 @media (max-width: 700px) {
   .sidebar { width: 56px; }
   .sidebar-logo h2 span, .sidebar-logo .role-badge, .sidebar-user-name, .sidebar-user-email,
   .nav-item span { display: none; }
   .main-content { padding: 16px; }
+  .dashboard-grid { grid-template-columns: 1fr; }
+  .att-row { flex-wrap: wrap; }
 }

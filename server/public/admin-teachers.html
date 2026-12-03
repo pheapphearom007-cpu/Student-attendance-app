@@ -10,7 +10,7 @@
 </head>
 <body>
 
-<div id="app-layout" class="app-layout">
+<div id="app-layout" class="app-layout hidden">
   <div class="sidebar">
     <div class="sidebar-logo">
       <h2><i class="ti ti-calendar-check"></i> <span>AttendTrack</span></h2>
@@ -20,7 +20,7 @@
       <div class="avatar" id="user-avatar">A</div>
       <div>
         <div class="sidebar-user-name" id="user-name-display">Admin</div>
-        <div class="sidebar-user-email" id="user-email-display">phirom007kh@gmail.com</div>
+        <div class="sidebar-user-email" id="user-email-display"></div>
       </div>
     </div>
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -31,7 +31,10 @@
 
   <div class="main-content" id="main-content">
     <div class="page-header"><h1>Manage Teachers</h1><p>Add, edit, or remove teachers.</p></div>
-    <div style="margin-bottom:16px"><button class="btn btn-primary" onclick="openTeacherModal()"><i class="ti ti-user-plus"></i> Add Teacher</button></div>
+    <div style="margin-bottom:16px;display:flex;gap:8px">
+      <button class="btn btn-primary" onclick="openTeacherModal()"><i class="ti ti-user-plus"></i> Add Teacher</button>
+      <button class="btn btn-success" onclick="exportTeachersCSV()"><i class="ti ti-file-export"></i> Export CSV</button>
+    </div>
     <div class="card">
       <table>
         <thead><tr><th>Name</th><th>Email</th><th>Subject</th><th>Classes</th><th>Actions</th></tr></thead>
@@ -54,27 +57,29 @@
 <script src="shared-utils.js"></script>
 <script src="admin-teachers.js"></script>
 <script>
-if (!checkAuth()) throw new Error('Unauthorized');
-
 function renderTeachers() {
   const teachers = DB.get('teachers');
   const classes = DB.get('classes');
-  document.getElementById('teachers-table').innerHTML = teachers.map(t=>{
-    const tc = classes.filter(c=>c.teacher_id===t.id);
-    return `<tr>
-      <td><strong style="font-weight:500">${escapeHtml(t.name)}</strong></td>
-      <td style="color:var(--gray-600)">${escapeHtml(t.email)}</td>
-      <td>${escapeHtml(t.subject||'—')}</td>
-      <td>${tc.map(c=>`<span class="badge badge-excused" style="margin-right:4px">${escapeHtml(c.name)}</span>`).join('')||'—'}</td>
-      <td>
-        <button class="btn btn-secondary btn-sm" onclick="openTeacherModal(${t.id})"><i class="ti ti-edit"></i> Edit</button>
-        <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteTeacher(${t.id})"><i class="ti ti-trash"></i></button>
-      </td>
-    </tr>`;
-  }).join('')||'<tr><td colspan="5"><div class="empty-state"><i class="ti ti-user-off"></i><p>No teachers yet.</p></div></td></tr>';
+  document.getElementById('teachers-table').innerHTML =
+    teachers
+      .map((t) => {
+        const tc = classes.filter((c) => c.teacher_id === t.id);
+        return `<tr>
+          <td><strong style="font-weight:500">${escapeHtml(t.name)}</strong></td>
+          <td style="color:var(--gray-600)">${escapeHtml(t.email)}</td>
+          <td>${escapeHtml(t.subject || '—')}</td>
+          <td>${tc.map((c) => `<span class="badge badge-excused" style="margin-right:4px">${escapeHtml(c.name)}</span>`).join('') || '—'}</td>
+          <td>
+            <button class="btn btn-secondary btn-sm" onclick="openTeacherModal(${Number(t.id)})"><i class="ti ti-edit"></i> Edit</button>
+            <button class="btn btn-secondary btn-sm" style="margin-left:4px" onclick="issueTeacherResetToken(${Number(t.id)})" title="Generate reset token"><i class="ti ti-key"></i></button>
+            <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteTeacher(${Number(t.id)})"><i class="ti ti-trash"></i></button>
+          </td>
+        </tr>`;
+      })
+      .join('') || '<tr><td colspan="5"><div class="empty-state"><i class="ti ti-user-off"></i><p>No teachers yet.</p></div></td></tr>';
 }
 
-renderTeachers();
+initProtectedPage('admin', renderTeachers);
 </script>
 </body>
 </html>

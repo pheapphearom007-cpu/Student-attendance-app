@@ -10,7 +10,7 @@
 </head>
 <body>
 
-<div id="app-layout" class="app-layout">
+<div id="app-layout" class="app-layout hidden">
   <div class="sidebar">
     <div class="sidebar-logo">
       <h2><i class="ti ti-calendar-check"></i> <span>AttendTrack</span></h2>
@@ -20,7 +20,7 @@
       <div class="avatar" id="user-avatar">S</div>
       <div>
         <div class="sidebar-user-name" id="user-name-display">Student</div>
-        <div class="sidebar-user-email" id="user-email-display">student@school.com</div>
+        <div class="sidebar-user-email" id="user-email-display"></div>
       </div>
     </div>
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -59,20 +59,18 @@
 
 <script src="shared-utils.js"></script>
 <script>
-if (!checkAuth()) throw new Error('Unauthorized');
-
-const user = getCurrentUser();
-const att = DB.get('attendance').filter(a=>a.student_id===user.id);
-document.getElementById('s-att-table').innerHTML = recentAttTable(att.slice().reverse());
-
 function filterAttendance() {
+  const user = getCurrentUser();
+  if (!user) return;
   const status = document.getElementById('s-status').value;
   const month = document.getElementById('s-month').value;
-  let filtered = DB.get('attendance').filter(a=>a.student_id===user.id);
-  if (status) filtered = filtered.filter(a=>a.status===status);
-  if (month) filtered = filtered.filter(a=>a.date.startsWith(month));
+  let filtered = DB.get('attendance').filter((a) => a.student_id === user.id);
+  if (status) filtered = filtered.filter((a) => a.status === status);
+  if (month) filtered = filtered.filter((a) => a.date.startsWith(month));
   document.getElementById('s-att-table').innerHTML = recentAttTable(filtered.slice().reverse());
 }
+
+initProtectedPage('student', filterAttendance);
 </script>
 </body>
 </html>

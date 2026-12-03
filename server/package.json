@@ -5,23 +5,30 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "jest --runInBand --detectOpenHandles"
+    "test": "jest --runInBand --detectOpenHandles",
+    "test:e2e": "jest tests/e2e.browser.test.js --runInBand --detectOpenHandles",
+    "db:reset": "node scripts/reset-db.js",
+    "db:backup": "node scripts/backup-db.js"
   },
   "keywords": [],
   "type": "commonjs",
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^13.0.2",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^10.6.3",
     "sqlite": "^5.1.1",
     "sqlite3": "^6.0.1"
   },
   "devDependencies": {
     "jest": "^30.4.2",
+    "playwright-core": "^1.65.2",
     "supertest": "^7.2.2"
   }
 }

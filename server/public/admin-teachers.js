@@ -1,61 +1,22 @@
 // ============================================================
-//  MANAGE TEACHERS PAGE
+//  MANAGE TEACHERS HELPERS
 // ============================================================
 
-var pages = window.pages = window.pages || {};
-
-pages.manageTeachers = function() {
-  const teachers = DB.get('teachers');
-  const classes = DB.get('classes');
-  mc().innerHTML = `
-    <div class="page-header"><h1>Manage Teachers</h1><p>Add, edit, or remove teachers.</p></div>
-    <div style="margin-bottom:16px;display:flex;gap:8px">
-      <button class="btn btn-primary" onclick="openTeacherModal()"><i class="ti ti-user-plus"></i> Add Teacher</button>
-      <button class="btn btn-success" onclick="exportTeachersCSV()"><i class="ti ti-file-export"></i> Export Excel</button>
-    </div>
-    <div class="card">
-      <table><thead><tr><th>Name</th><th>Email</th><th>Subject</th><th>Classes</th><th>Actions</th></tr></thead><tbody>
-      ${teachers.map(t=>{
-        const tc = classes.filter(c=>c.teacher_id===t.id);
-        return `<tr>
-          <td><strong style="font-weight:500">${t.name}</strong></td>
-          <td style="color:var(--gray-600)">${t.email}</td>
-          <td>${t.subject||'—'}</td>
-          <td>${tc.map(c=>`<span class="badge badge-excused" style="margin-right:4px">${c.name}</span>`).join('')||'—'}</td>
-          <td>
-            <button class="btn btn-secondary btn-sm" onclick="openTeacherModal(${t.id})"><i class="ti ti-edit"></i> Edit</button>
-            <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteTeacher(${t.id})"><i class="ti ti-trash"></i></button>
-          </td>
-        </tr>`;
-      }).join('')||'<tr><td colspan="5"><div class="empty-state"><i class="ti ti-user-off"></i><p>No teachers yet.</p></div></td></tr>'}
-      </tbody></table>
-    </div>`;
-};
-
 function exportTeachersCSV() {
-  const teachers = DB.get('teachers');
-  let csv = 'ID,Name,Email,Subject\n';
-  teachers.forEach(t => {
-    csv += `"${t.id}","${t.name}","${t.email}","${t.subject || ''}"\n`;
-  });
-  const blob = new Blob([csv], { type: 'text/csv' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'teachers_list.csv';
-  a.click();
+  downloadAuthenticatedFile('/export/teachers.csv', 'teachers_list.csv');
 }
 
-function openTeacherModal(id=null) {
-  const t = id ? DB.get('teachers').find(x=>x.id===id) : null;
+function openTeacherModal(id = null) {
+  const t = id ? DB.get('teachers').find((x) => x.id === id) : null;
   document.getElementById('modal-title').textContent = t ? 'Edit Teacher' : 'Add Teacher';
   document.getElementById('modal-body').innerHTML = `
-    <div class="form-group"><label>Full Name</label><input id="m-name" value="${t?t.name:''}" placeholder="Full Name"></div>
-    <div class="form-group"><label>Email</label><input id="m-email" type="email" value="${t?t.email:''}" placeholder="Email"></div>
-    <div class="form-group"><label>Password</label><input id="m-pwd" type="password" value="${t?t.password:''}" placeholder="Password"></div>
-    <div class="form-group"><label>Subject</label><input id="m-subj" value="${t?t.subject:''}" placeholder="e.g. Mathematics"></div>
+    <div id="m-alert" class="hidden alert alert-danger"></div>
+    <div class="form-group"><label>Full Name</label><input id="m-name" value="${t ? escapeHtml(t.name) : ''}" placeholder="Full Name"></div>
+    <div class="form-group"><label>Email</label><input id="m-email" type="email" value="${t ? escapeHtml(t.email) : ''}" placeholder="Email"></div>
+    <div class="form-group"><label>${t ? 'New Password (optional)' : 'Initial Password (min 8 chars: upper, lower, number)'}</label><input id="m-pwd" type="password" value="" placeholder="${t ? 'Leave blank to keep current' : 'Strong initial password'}"></div>
+    <div class="form-group"><label>Subject</label><input id="m-subj" value="${t ? escapeHtml(t.subject || '') : ''}" placeholder="e.g. Mathematics"></div>
     <div style="display:flex;gap:8px;margin-top:8px">
-      <button class="btn btn-primary" onclick="saveTeacher(${id||0})"><i class="ti ti-check"></i> Save</button>
+      <button class="btn btn-primary" onclick="saveTeacher(${Number(id) || 0})"><i class="ti ti-check"></i> Save</button>
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
     </div>`;
   showModal();
@@ -66,73 +27,72 @@ async function saveTeacher(id) {
   const email = document.getElementById('m-email').value.trim();
   const pwd = document.getElementById('m-pwd').value;
   const subject = document.getElementById('m-subj').value.trim();
+  const alertEl = document.getElementById('m-alert');
 
-  if (!name || !email) { alert('Name and email required.'); return; }
+  if (!name || !email) {
+    alertEl.textContent = 'Name and email are required.';
+    alertEl.classList.remove('hidden');
+    return;
+  }
+  if (!id && !pwd) {
+    alertEl.textContent = 'A strong initial password is required.';
+    alertEl.classList.remove('hidden');
+    return;
+  }
 
   try {
-    const token = getToken();
-    const headers = { 
-      'Content-Type': 'application/json',
-      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-    };
+    const body = { name, email, subject };
+    if (pwd) body.password = pwd;
 
-    let res;
-    if (id) {
-      res = await fetch(`${API_URL}/teachers/${id}`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({ name, email, password: pwd, subject })
-      });
-    } else {
-      res = await fetch(`${API_URL}/teachers`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ name, email, password: pwd || 'teacher123', subject })
-      });
-    }
+    const res = await apiFetch(id ? `/teachers/${id}` : '/teachers', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(body)
+    });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      alert('Failed to save teacher: ' + (err.error || err.message || 'Server error ' + res.status));
+      alertEl.textContent = err.error || err.message || 'Server error ' + res.status;
+      alertEl.classList.remove('hidden');
       return;
     }
 
-    const saved = await res.json().catch(() => ({}));
-    const teachers = DB.get('teachers');
-    if (id) {
-      const idx = teachers.findIndex(t => t.id === id);
-      if (idx >= 0) teachers[idx] = { ...teachers[idx], ...saved, name, email, subject };
-    } else if (saved && saved.id) {
-      teachers.push(saved);
-    }
-    DB.set('teachers', teachers);
-
     closeModal();
-    try { await syncWithBackend(false); } catch(e) {}
-    try {
-      if (typeof renderTeachers === 'function') renderTeachers();
-      else if (typeof pages !== 'undefined' && pages.manageTeachers && typeof mc === 'function') pages.manageTeachers();
-    } catch(e) { console.warn('Render note:', e); }
+    await syncWithBackend(false);
+    if (typeof renderTeachers === 'function') renderTeachers();
   } catch (error) {
-    console.error('Error saving teacher:', error);
+    alertEl.textContent = 'Network error while saving teacher.';
+    alertEl.classList.remove('hidden');
+  }
+}
+
+async function issueTeacherResetToken(id) {
+  if (!confirm('Generate a 15-minute single-use password reset token for this teacher?')) return;
+  try {
+    const res = await apiFetch(`/admin/users/teacher/${id}/reset-password`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      alert(data.message || 'Failed to generate reset token.');
+      return;
+    }
+    document.getElementById('modal-title').textContent = 'Teacher Password Reset Token';
+    document.getElementById('modal-body').innerHTML = `
+      <p style="font-size:13px;color:var(--gray-600);margin-bottom:10px">Share this one-time token securely with the teacher (expires in 15 minutes):</p>
+      <input type="text" readonly value="${escapeHtml(data.resetToken)}" onclick="this.select()">
+      <div style="margin-top:12px"><button class="btn btn-primary" onclick="closeModal()">Done</button></div>
+    `;
+    showModal();
+  } catch (err) {
+    alert('Failed to generate reset token.');
   }
 }
 
 async function deleteTeacher(id) {
   if (!confirm('Delete this teacher?')) return;
   try {
-    const token = getToken();
-    const res = await fetch(`${API_URL}/teachers/${id}`, {
-      method: 'DELETE',
-      headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}) }
-    });
+    const res = await apiFetch(`/teachers/${id}`, { method: 'DELETE' });
     if (res.ok) {
-      DB.set('teachers', DB.get('teachers').filter(t => t.id !== id));
-      try { await syncWithBackend(false); } catch(e) {}
-      try {
-        if (typeof renderTeachers === 'function') renderTeachers();
-        else if (typeof pages !== 'undefined' && pages.manageTeachers && typeof mc === 'function') pages.manageTeachers();
-      } catch(e) { console.warn('Render note:', e); }
+      await syncWithBackend(false);
+      if (typeof renderTeachers === 'function') renderTeachers();
     } else {
       const err = await res.json().catch(() => ({}));
       alert('Failed to delete teacher: ' + (err.error || err.message || 'Server error ' + res.status));

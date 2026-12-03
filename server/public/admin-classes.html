@@ -10,7 +10,7 @@
 </head>
 <body>
 
-<div id="app-layout" class="app-layout">
+<div id="app-layout" class="app-layout hidden">
   <div class="sidebar">
     <div class="sidebar-logo">
       <h2><i class="ti ti-calendar-check"></i> <span>AttendTrack</span></h2>
@@ -20,7 +20,7 @@
       <div class="avatar" id="user-avatar">A</div>
       <div>
         <div class="sidebar-user-name" id="user-name-display">Admin</div>
-        <div class="sidebar-user-email" id="user-email-display">phirom007kh@gmail.com</div>
+        <div class="sidebar-user-email" id="user-email-display"></div>
       </div>
     </div>
     <nav class="sidebar-nav" id="sidebar-nav"></nav>
@@ -54,28 +54,29 @@
 <script src="shared-utils.js"></script>
 <script src="admin-classes.js"></script>
 <script>
-if (!checkAuth()) throw new Error('Unauthorized');
-
 function renderClasses() {
   const classes = DB.get('classes');
   const teachers = DB.get('teachers');
   const students = DB.get('students');
-  document.getElementById('classes-table').innerHTML = classes.map(c => {
-    const teacher = teachers.find(t => t.id === c.teacher_id);
-    const studentCount = students.filter(s => s.class_id === c.id).length;
-    return `<tr>
-      <td><strong style="font-weight:500">${escapeHtml(c.name)}</strong></td>
-      <td>${teacher ? escapeHtml(teacher.name) : '<span style="color:var(--gray-400)">Unassigned</span>'}</td>
-      <td><span class="badge badge-present">${studentCount} students</span></td>
-      <td>
-        <button class="btn btn-secondary btn-sm" onclick="openClassModal(${c.id})"><i class="ti ti-edit"></i> Edit</button>
-        <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteClass(${c.id})"><i class="ti ti-trash"></i></button>
-      </td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="4"><div class="empty-state"><i class="ti ti-school-off"></i><p>No classes yet.</p></div></td></tr>';
+  document.getElementById('classes-table').innerHTML =
+    classes
+      .map((c) => {
+        const teacher = teachers.find((t) => t.id === c.teacher_id);
+        const studentCount = students.filter((s) => s.class_id === c.id).length;
+        return `<tr>
+          <td><strong style="font-weight:500">${escapeHtml(c.name)}</strong></td>
+          <td>${teacher ? escapeHtml(teacher.name) : '<span style="color:var(--gray-400)">Unassigned</span>'}</td>
+          <td><span class="badge badge-present">${studentCount} students</span></td>
+          <td>
+            <button class="btn btn-secondary btn-sm" onclick="openClassModal(${Number(c.id)})"><i class="ti ti-edit"></i> Edit</button>
+            <button class="btn btn-danger btn-sm" style="margin-left:4px" onclick="deleteClass(${Number(c.id)})"><i class="ti ti-trash"></i></button>
+          </td>
+        </tr>`;
+      })
+      .join('') || '<tr><td colspan="4"><div class="empty-state"><i class="ti ti-school-off"></i><p>No classes yet.</p></div></td></tr>';
 }
 
-renderClasses();
+initProtectedPage('admin', renderClasses);
 </script>
 </body>
 </html>

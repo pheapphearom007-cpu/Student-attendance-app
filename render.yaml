@@ -6,5 +6,5 @@ services:
     region: oregon
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /api/db/all
+    healthCheckPath: /api/health
     autoDeploy: true
