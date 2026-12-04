@@ -93,7 +93,11 @@ async function issueStudentResetToken(id) {
 }
 
 async function deleteStudent(id) {
-  if (!confirm('Delete this student? All attendance records will be kept.')) return;
+  const s = DB.get('students').find((x) => x.id === id);
+  const label = s ? `"${s.name}" (${s.email})` : `ID #${id}`;
+  if (!confirm(`Are you sure you want to delete student ${label}? Historical attendance records will be preserved.`)) {
+    return;
+  }
   try {
     const res = await apiFetch(`/students/${id}`, { method: 'DELETE' });
     if (res.ok) {
@@ -105,5 +109,6 @@ async function deleteStudent(id) {
     }
   } catch (error) {
     console.error('Error deleting student:', error);
+    alert('Network error while deleting student.');
   }
 }

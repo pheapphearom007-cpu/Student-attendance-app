@@ -54,7 +54,11 @@ async function saveClass(id) {
 }
 
 async function deleteClass(id) {
-  if (!confirm('Delete this class?')) return;
+  const c = DB.get('classes').find((x) => x.id === id);
+  const label = c ? `"${c.name}"` : `ID #${id}`;
+  if (!confirm(`Are you sure you want to delete class ${label}? Enrolled students will be unassigned.`)) {
+    return;
+  }
   try {
     const res = await apiFetch(`/classes/${id}`, { method: 'DELETE' });
     if (res.ok) {
@@ -66,5 +70,6 @@ async function deleteClass(id) {
     }
   } catch (error) {
     console.error('Error deleting class:', error);
+    alert('Network error while deleting class.');
   }
 }

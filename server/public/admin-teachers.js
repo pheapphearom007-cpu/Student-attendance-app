@@ -87,7 +87,11 @@ async function issueTeacherResetToken(id) {
 }
 
 async function deleteTeacher(id) {
-  if (!confirm('Delete this teacher?')) return;
+  const t = DB.get('teachers').find((x) => x.id === id);
+  const label = t ? `"${t.name}" (${t.email})` : `ID #${id}`;
+  if (!confirm(`Are you sure you want to delete teacher ${label}? Any assigned classes will become unassigned.`)) {
+    return;
+  }
   try {
     const res = await apiFetch(`/teachers/${id}`, { method: 'DELETE' });
     if (res.ok) {
@@ -99,5 +103,6 @@ async function deleteTeacher(id) {
     }
   } catch (error) {
     console.error('Error deleting teacher:', error);
+    alert('Network error while deleting teacher.');
   }
 }

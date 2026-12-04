@@ -34,26 +34,53 @@ function sanitizeCsvCell(value) {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
+const memoryStore = {
+  classes: [],
+  teachers: [],
+  students: [],
+  attendance: []
+};
+
+const LEGACY_STORAGE_KEYS = [
+  'atk_token',
+  'atk_currentUser',
+  'atk_classes',
+  'atk_teachers',
+  'atk_students',
+  'atk_attendance',
+  'atk_admin',
+  'atk_initialized'
+];
+
+function purgeLegacyBrowserStorage() {
+  try {
+    LEGACY_STORAGE_KEYS.forEach((k) => {
+      localStorage.removeItem(k);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(k);
+      }
+    });
+  } catch (e) {
+    // Ignore storage access restrictions
+  }
+}
+
+purgeLegacyBrowserStorage();
+
 const DB = {
   get(key) {
-    try {
-      return JSON.parse(localStorage.getItem('atk_' + key)) || [];
-    } catch {
-      return [];
-    }
+    const val = memoryStore[key];
+    return Array.isArray(val) ? val.slice() : [];
   },
   set(key, val) {
-    localStorage.setItem('atk_' + key, JSON.stringify(val));
+    memoryStore[key] = Array.isArray(val) ? val : [];
   },
   getObj(key, def = {}) {
-    try {
-      return JSON.parse(localStorage.getItem('atk_' + key)) || def;
-    } catch {
-      return def;
-    }
+    const val = memoryStore[key];
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : def;
   },
   setObj(key, val) {
-    localStorage.setItem('atk_' + key, JSON.stringify(val));
+    memoryStore[key] = val && typeof val === 'object' ? val : {};
   }
 };
 
@@ -69,25 +96,20 @@ function clearClientSession() {
   }
   lastDataEtag = '';
   currentUser = null;
-  ['atk_token', 'atk_currentUser', 'atk_classes', 'atk_teachers', 'atk_students', 'atk_attendance', 'atk_admin', 'atk_initialized'].forEach(
-    (k) => localStorage.removeItem(k)
-  );
+  memoryStore.classes = [];
+  memoryStore.teachers = [];
+  memoryStore.students = [];
+  memoryStore.attendance = [];
+  purgeLegacyBrowserStorage();
   document.cookie = 'atk_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 function getCurrentUser() {
-  if (currentUser) return currentUser;
-  try {
-    currentUser = JSON.parse(localStorage.getItem('atk_currentUser')) || null;
-  } catch {
-    currentUser = null;
-  }
   return currentUser;
 }
 
 function setCurrentUser(user) {
-  currentUser = user;
-  localStorage.setItem('atk_currentUser', JSON.stringify(user));
+  currentUser = user || null;
 }
 
 async function apiFetch(endpoint, options = {}) {
@@ -140,7 +162,8 @@ async function syncWithBackend(triggerRender = false) {
       DB.set('teachers', data.teachers || []);
       DB.set('students', data.students || []);
       DB.set('attendance', data.attendance || []);
-      localStorage.setItem('atk_initialized', '1');
+      const syncErrBanner = document.getElementById('sync-error-banner');
+      if (syncErrBanner) syncErrBanner.remove();
       if (triggerRender && changed) {
         triggerActivePageRender();
       }
@@ -215,7 +238,17 @@ async function initProtectedPage(requiredRole, renderCallback) {
     return user;
   }
 
-  await syncWithBackend(false);
+  const synced = await syncWithBackend(false);
+  if (!synced) {
+    const mainEl = document.getElementById('main-content');
+    if (mainEl && !document.getElementById('sync-error-banner')) {
+      const banner = document.createElement('div');
+      banner.id = 'sync-error-banner';
+      banner.className = 'alert alert-danger';
+      banner.textContent = 'Unable to load records from the database. Please check the server connection.';
+      mainEl.insertBefore(banner, mainEl.firstChild);
+    }
+  }
   if (activeRenderCallback) {
     activeRenderCallback(user);
   }

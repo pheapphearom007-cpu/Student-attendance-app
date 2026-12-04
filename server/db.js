@@ -1,8 +1,12 @@
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
+const fs = require('fs');
 const path = require('path');
 
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'attendance.db');
+if (DB_PATH !== ':memory:') {
+  fs.mkdirSync(path.dirname(path.resolve(DB_PATH)), { recursive: true });
+}
 const db = new Database(DB_PATH);
 
 const WEAK_PASSWORDS = new Set([
@@ -66,6 +70,7 @@ function migratePlainPasswords() {
 db.pragma('foreign_keys = ON');
 if (DB_PATH !== ':memory:') {
   db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = FULL');
 }
 db.pragma('busy_timeout = 5000');
 
@@ -280,6 +285,7 @@ function bootstrapInitialAdminFromEnv() {
 bootstrapInitialAdminFromEnv();
 
 module.exports = db;
+module.exports.DB_PATH = DB_PATH;
 module.exports.hashPassword = hashPassword;
 module.exports.isHashedPassword = isHashedPassword;
 module.exports.validatePasswordStrength = validatePasswordStrength;

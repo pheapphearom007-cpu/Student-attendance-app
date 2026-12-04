@@ -691,7 +691,7 @@ app.get('/api/health', (req, res) => {
 // -------------------------------------------------------------
 app.get('/api/db/all', authenticateToken, (req, res) => {
   try {
-    const pg = parsePagination(req, 500, 1000);
+    const pg = parsePagination(req, 5000, 10000);
     if (pg.error) return res.status(400).json({ success: false, error: pg.error });
 
     let classes = [];
@@ -1593,18 +1593,19 @@ let serverInstance = null;
 
 function shutdown(signal) {
   console.log(`Received ${signal}. Shutting down gracefully...`);
-  if (serverInstance) {
-    serverInstance.close(() => {
-      try {
-        db.close();
-      } catch (e) {}
-      process.exit(0);
-    });
-  } else {
+  const closeDb = () => {
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch (e) {}
     try {
       db.close();
     } catch (e) {}
     process.exit(0);
+  };
+  if (serverInstance) {
+    serverInstance.close(closeDb);
+  } else {
+    closeDb();
   }
 }
 

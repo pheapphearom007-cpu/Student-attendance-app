@@ -126,12 +126,24 @@ describeIfBrowser('AttendTrack Live Browser E2E & UX Verification', () => {
     await page.waitForURL('**/admin-dashboard.html');
     await page.waitForSelector('#app-layout:not(.hidden)');
 
-    // Verify HttpOnly cookie: JWT is NOT in localStorage or document.cookie
+    // Verify HttpOnly cookie and that NO data is stored in localStorage/sessionStorage
     const clientSecurity = await page.evaluate(() => ({
       lsToken: localStorage.getItem('atk_token'),
+      lsStudents: localStorage.getItem('atk_students'),
+      lsTeachers: localStorage.getItem('atk_teachers'),
+      lsClasses: localStorage.getItem('atk_classes'),
+      lsAttendance: localStorage.getItem('atk_attendance'),
+      lsCurrentUser: localStorage.getItem('atk_currentUser'),
+      ssLength: sessionStorage.length,
       docCookie: document.cookie
     }));
     expect(clientSecurity.lsToken).toBeNull();
+    expect(clientSecurity.lsStudents).toBeNull();
+    expect(clientSecurity.lsTeachers).toBeNull();
+    expect(clientSecurity.lsClasses).toBeNull();
+    expect(clientSecurity.lsAttendance).toBeNull();
+    expect(clientSecurity.lsCurrentUser).toBeNull();
+    expect(clientSecurity.ssLength).toBe(0);
     expect(clientSecurity.docCookie).not.toContain('atk_token');
 
     // Reload attendance_system.html -> setup form should no longer appear
@@ -410,6 +422,69 @@ describeIfBrowser('AttendTrack Live Browser E2E & UX Verification', () => {
     ]);
     const attCsv = await readDownloadText(attDownload);
     expect(attCsv).toContain("'+1+1");
+
+    // 11. Cancel delete confirmation keeps student; browser refresh keeps persisted DB records
+    const confirmPage = await context.newPage();
+    attachDiagnostics(confirmPage);
+    await confirmPage.goto(`${baseUrl}/admin-students.html`, { waitUntil: 'networkidle' });
+    await confirmPage.waitForFunction(() => document.querySelector('#students-table').textContent.includes('Bob Reenrolled'));
+    confirmPage.once('dialog', async (dialog) => {
+      expect(dialog.message()).toContain('Are you sure you want to delete student');
+      await dialog.dismiss();
+    });
+    await confirmPage.click('#students-table tr:nth-child(2) button.btn-danger');
+    await confirmPage.reload({ waitUntil: 'networkidle' });
+    await confirmPage.waitForFunction(() => document.querySelector('#students-table').textContent.includes('Bob Reenrolled'));
+    await confirmPage.close();
+
+    // 12. Server restart persistence check (close HTTP server & SQLite DB, reboot on same DB_PATH)
+    await new Promise((resolve) => server.close(resolve));
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+      db.close();
+    } catch (e) {}
+
+    jest.resetModules();
+    process.env.NODE_ENV = 'test';
+    process.env.DB_PATH = TEST_DB_PATH;
+    process.env.JWT_SECRET = TEST_JWT_SECRET;
+    process.env.AUTH_RATE_LIMIT_MAX = '100';
+    process.env.API_RATE_LIMIT_MAX = '5000';
+    const restartedApp = require('../server');
+    const restartedDb = require('../db');
+    await new Promise((resolve) => {
+      server = restartedApp.listen(0, '127.0.0.1', () => {
+        const { port } = server.address();
+        baseUrl = `http://127.0.0.1:${port}`;
+        resolve();
+      });
+    });
+
+    // Sign in again on restarted server and confirm all records survived without demo data
+    await page.goto(`${baseUrl}/attendance_system.html`, { waitUntil: 'networkidle' });
+    await page.waitForSelector('#login-form:not(.hidden)');
+    expect(await page.isHidden('#setup-form')).toBe(true);
+    await page.fill('#login-email', 'principal@school.edu');
+    await page.fill('#login-password', 'PrincipalStrong99!');
+    await page.click('#login-form button[type="submit"]');
+    await page.waitForURL('**/admin-dashboard.html');
+    await page.waitForSelector('#classes-overview');
+    expect(await page.textContent('#classes-overview')).toContain('Grade 10-A');
+    expect(await page.textContent('#recent-att-table')).toContain('=Alice');
+
+    await page.goto(`${baseUrl}/admin-students.html`, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('#students-table').textContent.includes('Bob Reenrolled'));
+    const studentsBody = await page.textContent('#students-table');
+    expect(studentsBody).not.toContain('Bob Lee');
+    expect(studentsBody).not.toContain('Carol White');
+    expect(studentsBody).not.toContain('David Brown');
+    expect(studentsBody).not.toContain('Eva Green');
+    expect(studentsBody).not.toContain('Frank Kim');
+
+    // Cleanly close restarted db reference in afterAll via active handle
+    try {
+      restartedDb.close();
+    } catch (e) {}
 
     await context.close();
     expect(unexpectedErrors).toEqual([]);

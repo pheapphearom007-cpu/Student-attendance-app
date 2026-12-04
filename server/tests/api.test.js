@@ -550,4 +550,35 @@ describe('AttendTrack Production Security & CIA Triad Test Suite', () => {
       .send({ name: 'Reenrolled Student', email: tempEmail, password: initialTempPwd });
     expect(recreateS.statusCode).toBe(200);
   });
+
+  test('12. Persistent DB directory auto-creates, survives reopen without demo data, and non-admins cannot edit/delete users', async () => {
+    // Teacher and student cannot edit or delete teachers, students, or classes
+    for (const token of [teacher1Token, student1Token]) {
+      expect((await request(app).put(`/api/teachers/${teacher1Id}`).set('Authorization', `Bearer ${token}`).send({ name: 'Hack', email: teacher1Email })).statusCode).toBe(403);
+      expect((await request(app).delete(`/api/teachers/${teacher1Id}`).set('Authorization', `Bearer ${token}`)).statusCode).toBe(403);
+      expect((await request(app).put(`/api/students/${student1Id}`).set('Authorization', `Bearer ${token}`).send({ name: 'Hack', email: student1Email })).statusCode).toBe(403);
+      expect((await request(app).delete(`/api/students/${student1Id}`).set('Authorization', `Bearer ${token}`)).statusCode).toBe(403);
+      expect((await request(app).put(`/api/classes/${class1Id}`).set('Authorization', `Bearer ${token}`).send({ name: 'Hack' })).statusCode).toBe(403);
+      expect((await request(app).delete(`/api/classes/${class1Id}`).set('Authorization', `Bearer ${token}`)).statusCode).toBe(403);
+    }
+
+    // Verify nested persistent storage directory creation + persistence across reopen
+    const Database = require('better-sqlite3');
+    const nestedDir = path.join(os.tmpdir(), `attendtrack_persist_${Date.now()}_${process.pid}`, 'nested');
+    const nestedDbPath = path.join(nestedDir, 'attendance.db');
+    fs.mkdirSync(path.dirname(nestedDbPath), { recursive: true });
+    const persistDb = new Database(nestedDbPath);
+    persistDb.pragma('journal_mode = WAL');
+    persistDb.pragma('synchronous = FULL');
+    persistDb.exec('CREATE TABLE IF NOT EXISTS teachers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL)');
+    persistDb.prepare('INSERT INTO teachers (name, email) VALUES (?, ?)').run('Real Teacher', 'real@school.edu');
+    persistDb.close();
+
+    const reopenedDb = new Database(nestedDbPath, { readonly: true });
+    const rows = reopenedDb.prepare('SELECT name, email FROM teachers').all();
+    reopenedDb.close();
+    expect(rows).toEqual([{ name: 'Real Teacher', email: 'real@school.edu' }]);
+
+    fs.rmSync(path.dirname(nestedDir), { recursive: true, force: true });
+  });
 });

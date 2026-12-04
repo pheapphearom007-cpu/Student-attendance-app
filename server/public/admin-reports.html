@@ -107,6 +107,11 @@ function studentSummary() {
   const att = DB.get('attendance');
   const students = DB.get('students');
   const classes = DB.get('classes');
+  if (!students.length) {
+    document.getElementById('summary-table').innerHTML =
+      '<div class="empty-state"><i class="ti ti-users-off"></i><p>No students enrolled yet.</p></div>';
+    return;
+  }
   document.getElementById('summary-table').innerHTML = `<table><thead><tr><th>Student</th><th>Class</th><th>Present</th><th>Absent</th><th>Late</th><th>Rate</th></tr></thead><tbody>
   ${students
     .map((s) => {
