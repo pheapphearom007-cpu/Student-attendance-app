@@ -18,12 +18,31 @@ const KNOWN_WEAK_SECRETS = new Set([
   'changeme'
 ]);
 
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET.length < 32 || KNOWN_WEAK_SECRETS.has(JWT_SECRET)) {
-  throw new Error(
-    'FATAL: JWT_SECRET environment variable is required and must be a strong random string of at least 32 characters.'
-  );
+function resolveJwtSecret() {
+  const envSecret = process.env.JWT_SECRET;
+  if (envSecret !== undefined && envSecret !== '') {
+    if (envSecret.length < 32 || KNOWN_WEAK_SECRETS.has(envSecret)) {
+      throw new Error(
+        'FATAL: JWT_SECRET environment variable must be a strong random string of at least 32 characters.'
+      );
+    }
+    return envSecret;
+  }
+
+  const row = db.prepare("SELECT val FROM system_settings WHERE key = 'jwt_secret'").get();
+  if (row && typeof row.val === 'string' && row.val.length >= 32 && !KNOWN_WEAK_SECRETS.has(row.val)) {
+    return row.val;
+  }
+
+  const generated = crypto.randomBytes(64).toString('hex');
+  db.prepare("INSERT OR REPLACE INTO system_settings (key, val) VALUES ('jwt_secret', ?)").run(generated);
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn('JWT_SECRET env var not set; generated and persisted a 512-bit secret in SQLite system_settings.');
+  }
+  return generated;
 }
+
+const JWT_SECRET = resolveJwtSecret();
 
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '8h';
 const PORT = Number(process.env.PORT) || 5000;

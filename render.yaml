@@ -8,12 +8,17 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
     # Note: Render's free plan uses an ephemeral filesystem across deploys/restarts.
     # For permanent cloud persistence on Render, switch plan to starter (or higher) and add:
     # disk:
     #   name: attendance-data
     #   mountPath: /var/data
     #   sizeGB: 1
-    # envVars:
+    # and add to envVars:
     #   - key: DB_PATH
     #     value: /var/data/attendance.db

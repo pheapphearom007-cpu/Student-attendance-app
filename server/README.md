@@ -2,7 +2,7 @@
 
 ## Required Environment Variables
 Copy `server/.env.example` to `server/.env` and configure:
-- `JWT_SECRET`: Required cryptographically random secret (minimum 32 characters). Startup fails if missing or weak.
+- `JWT_SECRET`: Cryptographically random secret (minimum 32 characters). Startup fails if set to a weak/short value; if omitted, a 512-bit secret is automatically generated and persisted in SQLite `system_settings`.
 - `DB_PATH`: Optional SQLite database file path (defaults to `server/attendance.db`). Parent directories are created automatically. Set this to a persistent volume path (e.g., `/var/data/attendance.db`) when deploying to cloud containers.
 - `CORS_ORIGIN`: Comma-separated list of allowed origins (omit or set to deployment origin in production).
 - `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_PASSWORD`: Optional env bootstrap when the `admin` table is empty. Alternatively, use the one-time setup flow (`POST /api/auth/setup`) on first boot.

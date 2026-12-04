@@ -581,4 +581,44 @@ describe('AttendTrack Production Security & CIA Triad Test Suite', () => {
 
     fs.rmSync(path.dirname(nestedDir), { recursive: true, force: true });
   });
+
+  test('13. JWT_SECRET rejects weak values and auto-persists strong secret in SQLite when env var is omitted', () => {
+    const tmpSecretDb = path.join(os.tmpdir(), `attendtrack_secret_${Date.now()}_${process.pid}.db`);
+    const prevEnv = { ...process.env };
+
+    try {
+      jest.resetModules();
+      process.env.NODE_ENV = 'test';
+      process.env.DB_PATH = tmpSecretDb;
+      process.env.JWT_SECRET = 'short';
+      expect(() => require('../server')).toThrow(/JWT_SECRET/);
+
+      jest.resetModules();
+      process.env.NODE_ENV = 'test';
+      process.env.DB_PATH = tmpSecretDb;
+      process.env.JWT_SECRET = '';
+      const boot1App = require('../server');
+      const boot1Db = require('../db');
+      expect(boot1App).toBeDefined();
+      const secretRow1 = boot1Db.prepare("SELECT val FROM system_settings WHERE key = 'jwt_secret'").get();
+      expect(secretRow1).toBeDefined();
+      expect(secretRow1.val.length).toBe(128);
+      boot1Db.close();
+
+      jest.resetModules();
+      process.env.NODE_ENV = 'test';
+      process.env.DB_PATH = tmpSecretDb;
+      process.env.JWT_SECRET = '';
+      require('../server');
+      const boot2Db = require('../db');
+      const secretRow2 = boot2Db.prepare("SELECT val FROM system_settings WHERE key = 'jwt_secret'").get();
+      expect(secretRow2.val).toBe(secretRow1.val);
+      boot2Db.close();
+    } finally {
+      process.env = prevEnv;
+      [tmpSecretDb, `${tmpSecretDb}-wal`, `${tmpSecretDb}-shm`].forEach((p) => {
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      });
+    }
+  });
 });
