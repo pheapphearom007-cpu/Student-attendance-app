@@ -343,7 +343,8 @@ async function confirmPasswordReset() {
   }
 }
 
-switchRole('admin');
+const initialRoleParam = new URLSearchParams(window.location.search).get('role');
+switchRole(['admin', 'teacher', 'student'].includes(initialRoleParam) ? initialRoleParam : 'admin');
 checkInitialSetup();
 </script>
 </body>
